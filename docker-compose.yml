@@ -1,0 +1,52 @@
+# Éles stack a szerveren: /opt/docker/mtester/docker-compose.yml
+# A CD workflow másolja ide; a titkok a mellette lévő .env fájlban vannak (lásd .env.example).
+name: mtester
+
+services:
+  frontend:
+    image: ${DOCKER_HUB_USERNAME:?hiányzik a .env-ből}/mtester-frontend:${IMAGE_TAG:-latest}
+    # Ezt a nevet használja az NPM proxy host (mtester.dev → mtester-frontend:80).
+    container_name: mtester-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    networks:
+      - default
+      - nginx-proxy-network
+
+  backend:
+    image: ${DOCKER_HUB_USERNAME:?hiányzik a .env-ből}/mtester-backend:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PGHOST: db
+      PGUSER: todo
+      PGPASSWORD: ${POSTGRES_PASSWORD:?hiányzik a .env-ből}
+      PGDATABASE: todo
+      JWT_SECRET: ${JWT_SECRET:?hiányzik a .env-ből}
+      COOKIE_SECURE: 'true'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: todo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?hiányzik a .env-ből}
+      POSTGRES_DB: todo
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U todo -d todo']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db-data:
+
+networks:
+  nginx-proxy-network:
+    external: true

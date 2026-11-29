@@ -1,0 +1,44 @@
+# Helyi próba a saját gépen (Docker Desktop), a teljes stack forrásból buildelve:
+#   docker compose -f docker-compose.local.yml up --build
+# Utána: http://localhost:8080
+name: mtester-local
+
+services:
+  frontend:
+    build: ./frontend
+    ports:
+      - '8080:80'
+    depends_on:
+      - backend
+
+  backend:
+    build: ./backend
+    environment:
+      PGHOST: db
+      PGUSER: todo
+      PGPASSWORD: todo
+      PGDATABASE: todo
+      JWT_SECRET: local-development-secret-change-me-0123456789
+      COOKIE_SECURE: 'false'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: todo
+      POSTGRES_PASSWORD: todo
+      POSTGRES_DB: todo
+    ports:
+      - '5432:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U todo -d todo']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db-data:
