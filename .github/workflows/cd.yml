@@ -21,28 +21,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
+      # Ha az egyik image buildje elhasal, a másik akkor is végigfut, így mindkét eredmény látszik.
       fail-fast: false
       matrix:
         service: [frontend, backend]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       # A szerver ARM (aarch64), a runner x86: mindkét platformra buildelünk.
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to Docker Hub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKER_HUB_USERNAME }}
           password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./${{ matrix.service }}
           platforms: linux/amd64,linux/arm64
@@ -60,7 +61,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Copy docker-compose.yml to server
         uses: appleboy/scp-action@v1
@@ -87,3 +88,43 @@ jobs:
             docker compose up -d --remove-orphans
             docker image prune -f
             docker compose ps
+
+  # A deploy akkor sikeres, ha az élő oldal kívülről, az NPM-en át is működik.
+  smoke:
+    name: Smoke test (live site)
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Repository variable-lel felülírható (Settings → Secrets and variables → Variables).
+      SITE_URL: ${{ vars.SITE_URL || 'https://mtester.dev' }}
+    steps:
+      - name: Backend and database are healthy
+        run: |
+          # A backend újraindulása és az adatbázis-kapcsolat felépülése eltarthat egy ideig: legfeljebb 2 percig várunk.
+          for i in $(seq 1 24); do
+            body=$(curl -sS --max-time 5 "$SITE_URL/api/health" || true)
+            if [ "$body" = '{"status":"ok"}' ]; then
+              echo "health: $body"
+              exit 0
+            fi
+            echo "Várakozás ($i/24): ${body:-nincs válasz}"
+            sleep 5
+          done
+          echo "::error::A $SITE_URL/api/health 2 perc alatt sem adott {\"status\":\"ok\"} választ."
+          exit 1
+
+      - name: Frontend is served over HTTPS
+        run: |
+          html=$(curl -fsS --max-time 10 "$SITE_URL/")
+          echo "$html" | grep -q 'id="root"' || { echo "::error::A főoldal nem a React alkalmazást adja vissza."; exit 1; }
+          echo "A főoldal rendben."
+
+      - name: API requires login
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$SITE_URL/api/todos")
+          if [ "$code" != "401" ]; then
+            echo "::error::A /api/todos bejelentkezés nélkül $code kódot adott 401 helyett."
+            exit 1
+          fi
+          echo "A /api/todos bejelentkezés nélkül 401-et ad, ahogy kell."

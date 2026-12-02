@@ -75,6 +75,16 @@ cd frontend && yarn playwright install chromium && yarn test:e2e   # kell hozzá
 
 Az E2E tesztek maguk indítják a backendet és a Vite dev szervert (`playwright.config.ts` → `webServer`).
 
+| Szint | Hol | Mit ellenőriz |
+| --- | --- | --- |
+| Unit (backend) | `backend/test/*.test.js` | validáció, API végpontok memóriás tárolóval, jogosultság, rate limit |
+| Integrációs | `backend/test/pgRepo.integration.test.js` | a valódi SQL egy valódi PostgreSQL-en; csak `DATABASE_URL` mellett fut |
+| Unit (frontend) | `frontend/tests/` | komponensek (belépés, feladat, feladatlista hibaágai), API kliens |
+| E2E | `frontend/playwright/` | teljes felhasználói folyamatok böngészőben |
+| Smoke | `cd.yml` → `smoke` job | deploy után az élő oldal: health, főoldal, védett API |
+
+Az integrációs teszt helyben: `DATABASE_URL=postgres://todo:todo@localhost:5432/todo yarn test:unit` a `backend` mappában.
+
 ## 2. Docker Hub és GitHub
 
 1. **Docker Hub token:** Account settings → Personal access tokens → *Read & Write* jogú token.
@@ -86,7 +96,7 @@ Az E2E tesztek maguk indítják a backendet és a Vite dev szervert (`playwright
    cat ~/.ssh/github_deploy.pub >> ~/.ssh/authorized_keys
    cat ~/.ssh/github_deploy          # ezt másold a SERVER_SSH_KEY secretbe
    rm ~/.ssh/github_deploy           # a privát kulcs ezután csak a GitHubon legyen
-   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | cut -d' ' -f2   # → SERVER_SSH_FINGERPRINT
+   ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub | cut -d' ' -f2     # → SERVER_SSH_FINGERPRINT (ECDSA!)
    ```
 
 4. **Secrets** (Settings → Secrets and variables → Actions → New repository secret):
