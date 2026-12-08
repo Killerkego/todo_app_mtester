@@ -41,7 +41,7 @@ export function AuthForm({ authenticate, onAuthenticated }: Props) {
 
       <form onSubmit={handleSubmit}>
         <label>
-          Felhasználónév
+          Username
           <input
             name="username"
             autoComplete="username"
@@ -53,7 +53,7 @@ export function AuthForm({ authenticate, onAuthenticated }: Props) {
           />
         </label>
         <label>
-          Jelszó
+          Password
           <input
             name="password"
             type="password"
